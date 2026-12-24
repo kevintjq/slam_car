@@ -3,8 +3,8 @@
 <package format="3">
   <name>conductor</name>
   <version>0.0.0</version>
-  <description>the conductor of copter</description>
-  <maintainer email="cody23333@gmail.com">cody</maintainer>
+  <description>ROS 2 mission coordination package included in slam_car</description>
+  <maintainer email="maintainers@example.invalid">slam_car contributors</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
