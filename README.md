@@ -1,53 +1,55 @@
-# slam_car
+<h1 align="center">slam_car</h1>
 
-ROS 2 差速小车建图与自主导航项目，仓库包含底盘串口控制节点、Nav2 配置，以及 Cartographer 相关配置和辅助节点。硬件驱动和部分定位组件以外部 ROS 包形式使用，需按实际设备另行安装。
+<p align="center">ROS 2 差速小车建图、定位与自主导航</p>
 
-## 仓库内容
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#功能与包">功能与包</a> ·
+  <a href="#运行方式">运行方式</a> ·
+  <a href="#接口与配置">接口与配置</a> ·
+  <a href="#常见问题">常见问题</a>
+</p>
 
-- `control_car/src/`：差速底盘控制 ROS 2 包，通过串口接收 `/cmd_vel` 并发送底盘协议命令。
-- `my_ugv_slam/src/fishbot_navigation2/`：Nav2 参数、启动文件、URDF 和示例地图。
-- `my_ugv_slam/src/fishbot_cartographer/`：Cartographer 配置、启动文件和辅助节点。
-- `my_ugv_slam/src/conductor-ros2/`：独立的 ROS 2 conductor 包；是否参与当前小车启动流程需结合实际部署确认。
+---
 
-## 环境与依赖
+`slam_car` 是一个 ROS 2 多包仓库，包含差速底盘串口控制、Nav2 配置、Cartographer 配置和 conductor 组件。将仓库克隆到 ROS 2 工作空间的 `src` 目录后，可从工作空间根目录统一发现和构建仓库内的 ROS 包。
 
-项目面向 ROS 2。仓库没有锁定 ROS 发行版或提供容器环境，因此请使用与目标设备上已安装的 ROS 2、Nav2、Cartographer 和传感器驱动兼容的发行版。
+## 快速开始
 
-除 ROS 2 基础组件外，启动文件还引用了外部包，包括 `nav2_bringup`、`fast_lio` 和 `livox_ros_driver2`。具体驱动及其硬件配置不包含在本仓库中；请根据传感器型号、驱动版本和设备网络配置单独安装并验证。构建依赖可在 ROS 环境加载后通过 `rosdep` 检查：
+### 环境
+
+需要已安装并加载 ROS 2 环境，以及 `colcon` 和 `rosdep`。仓库没有固定 ROS 发行版；请使用与目标系统及所安装 ROS 包兼容的发行版。
+
+导航和传感器启动文件会查找 Nav2、Cartographer、FAST-LIO、Livox 等 ROS 包。底盘节点还需要可访问的串口设备。此仓库提供自身代码和配置，不包含传感器驱动、飞控/底盘固件或硬件标定。
+
+### 克隆与构建
+
+以下示例假设工作空间为 `~/ros2_ws`：
 
 ```bash
+mkdir -p ~/ros2_ws/src
+cd ~/ros2_ws/src
+git clone https://github.com/kevintjq/slam_car.git
+
+cd ~/ros2_ws
 source /opt/ros/$ROS_DISTRO/setup.bash
-cd <repository-root>
-rosdep install --from-paths my_ugv_slam/src control_car/src --ignore-src -r -y
-```
-
-如果本机 ROS 发行版或第三方驱动不满足要求，以上命令不能替代对应驱动的安装与配置。
-
-## 构建
-
-在仓库根目录执行：
-
-```bash
-source /opt/ros/$ROS_DISTRO/setup.bash
-colcon build --symlink-install --base-paths my_ugv_slam/src control_car/src
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install
 source install/setup.bash
 ```
 
-如只需构建部分包，可使用 `--packages-select <包名>`。首次构建前请先确认所有外部依赖均已安装。
+构建在工作空间根目录执行，不需要为本仓库单独指定 `--base-paths`。`rosdep` 只会安装已声明且可解析的依赖；对启动文件引用的外部驱动或私有包，请按其各自说明安装。
 
-## 启动
+## 功能与包
 
-### Nav2 与传感器启动组合
+| ROS 包 | 内容 |
+| --- | --- |
+| `control_car` | 订阅 `/cmd_vel`，按差速运动学计算左右轮命令并通过串口发送 |
+| `fishbot_navigation2` | Nav2 启动文件、参数、URDF 和示例栅格地图 |
+| `fishbot_cartographer` | Cartographer 配置、启动文件和辅助节点 |
+| `conductor` | conductor-ros2 组件；保留为独立 ROS 包，随本仓库一起克隆和构建 |
 
-```bash
-ros2 launch fishbot_navigation2 fishbot_navigation2.launch.py
-```
-
-该启动文件会引用 Livox MID360 驱动包和 `fast_lio` 的 mapping 启动文件，并启动 Nav2 与 RViz。请先确认这些外部包、传感器连接和对应参数已配置。启动参数可用下列命令查看：
-
-```bash
-ros2 launch fishbot_navigation2 fishbot_navigation2.launch.py --show-args
-```
+## 运行方式
 
 ### 底盘串口控制
 
@@ -55,30 +57,66 @@ ros2 launch fishbot_navigation2 fishbot_navigation2.launch.py --show-args
 ros2 launch control_car control_car.launch.py
 ```
 
-默认串口为 `/dev/ttyUSB_A`，可覆盖设备路径：
+默认串口为 `/dev/ttyUSB_A`。按实际设备覆盖串口路径，例如：
 
 ```bash
 ros2 launch control_car control_car.launch.py serial_port:=/dev/ttyUSB1
 ```
 
-请先核对串口设备名、权限、波特率和底盘实际通信协议。导航与底盘控制都使用 `/cmd_vel`，启动多个底盘控制节点前应确认没有重复订阅并向硬件发送命令。
+启动前确认串口权限、波特率和底盘协议设置与硬件一致。
 
-### Cartographer 独立启动文件
+### Nav2、雷达与 FAST-LIO 组合
 
-仓库另提供：
+```bash
+ros2 launch fishbot_navigation2 fishbot_navigation2.launch.py
+```
+
+该启动文件会引用 `livox_ros_driver2` 的 MID360 启动文件和 `fast_lio` 的 mapping 启动文件，并启动 Nav2 与 RViz。相关驱动、设备连接、话题和 TF 必须先与实际平台匹配。
+
+默认地图配置是 `fishbot_navigation2/maps/map.yaml`，对应同目录下的 `map.pgm`。可通过 launch 参数 `map:=/绝对路径/地图.yaml` 指定其他地图。`map1.pgm` 和 `map2.pgm` 当前不由默认 YAML 引用。
+
+### Cartographer 启动文件
 
 ```bash
 ros2 launch fishbot_cartographer cartographer.launch.py
 ```
 
-此启动文件依赖其 launch 中声明的外部雷达和里程计包。当前 `fishbot_navigation2.launch.py` 中 Cartographer 节点被注释，因此不要将其描述为该组合启动文件默认启用的 SLAM 后端。
+该启动文件会引用其自身配置中指定的雷达和里程计外部包。注意：`fishbot_navigation2.launch.py` 当前没有启用 Cartographer 节点；两种启动方式不要误认为是同一个默认运行链路。
 
-## 地图与配置
+## 接口与配置
 
-Nav2 默认地图配置位于 `my_ugv_slam/src/fishbot_navigation2/maps/map.yaml`，引用同目录的 `map.pgm`。启动时可通过 `map:=/absolute/path/to/map.yaml` 指定其他地图。`map1.pgm` 和 `map2.pgm` 目前没有被默认 YAML 引用。
+| 接口或配置 | 默认值 / 位置 | 说明 |
+| --- | --- | --- |
+| 速度输入 | `/cmd_vel` (`geometry_msgs/msg/Twist`) | 底盘控制节点的输入 |
+| 控制串口 | `/dev/ttyUSB_A` | 可通过 `serial_port` launch 参数覆盖 |
+| 底盘参数 | `control_car/config/car_params.yaml` | 轮距、轮半径、波特率和速度限制 |
+| Nav2 参数 | `fishbot_navigation2/param/fishbot_nav2.yaml` | 速度、代价地图、规划器和行为配置 |
+| 默认地图 | `fishbot_navigation2/maps/map.yaml` | 地图 YAML 与对应 PGM 图像 |
+| Cartographer 参数 | `fishbot_cartographer/config/fishbot_2d.lua` | 2D Cartographer 配置 |
+| 机器人模型 | 各包的 `urdf/` 目录 | 示例 URDF，需按真实几何和传感器外参核对 |
 
-运行前请核对 Nav2 参数中的话题名、坐标系、机器人外形和速度限制，并确保雷达、里程计、TF 与实际硬件一致。URDF 和参数是示例配置，不保证适用于其他底盘或传感器安装方式。
+请在实车使用前核对机器人底盘尺寸、轮径/轮距、速度边界、激光雷达安装外参、里程计来源、TF 树和地图坐标。仓库内的地图及 URDF 是项目配置资产，不应视为通用标定结果。
 
-## 许可证与贡献
+## 常见问题
 
-本仓库包含多个 ROS 2 包和可能来自上游项目的组件。各组件的许可声明应以其目录内的许可证及源文件声明为准；修改或再分发第三方组件前，请保留并遵守适用的版权和许可证要求。项目自身的许可范围尚未统一声明。提交问题时，请附 ROS 发行版、硬件/驱动版本、启动命令和关键日志。
+### 克隆后找不到 launch 文件或包
+
+确认已在工作空间根目录构建，并在新终端加载环境：
+
+```bash
+source /opt/ros/$ROS_DISTRO/setup.bash
+source ~/ros2_ws/install/setup.bash
+ros2 pkg list | grep -E 'control_car|fishbot_navigation2|fishbot_cartographer|conductor'
+```
+
+### 启动提示找不到外部包
+
+检查启动文件引用的 Nav2、Cartographer、FAST-LIO 或传感器驱动是否已安装，并确保当前终端 source 了对应工作空间。仓库克隆成功不代表这些外部组件已包含在仓库中。
+
+### 底盘没有响应
+
+确认 `/cmd_vel` 有消息、串口设备路径正确且当前用户有串口访问权限；同时核对控制器波特率和实际底盘协议。不要在未验证硬件参数时直接使用导航速度控制实体车辆。
+
+## 许可证
+
+仓库包含多个 ROS 包和第三方组件，各组件许可范围以对应包内的许可证和源文件声明为准。`conductor` 包保留其随附的 MIT `LICENSE` 及版权声明。本仓库目前没有统一的根目录许可证声明。
